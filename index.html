@@ -82,6 +82,7 @@
     dialog h2 { margin-bottom: 15px; }
     .field { display: block; margin: 12px 0; color: var(--muted); font-size: .85rem; font-weight: 650; }
     .field input, .field select { display: block; margin-top: 5px; color: var(--ink); font-weight: 400; }
+    .lookup-note { margin: 8px 0 0; min-height: 1.2em; color: var(--green); font-size: .82rem; }
     .field .inline-field { display: flex; gap: 7px; margin-top: 5px; }
     .inline-field input { min-width: 0; margin: 0; }
     .inline-field button { white-space: nowrap; }
@@ -210,6 +211,7 @@
           <input id="product-barcode" inputmode="numeric" autocomplete="off" placeholder="Chiffres sous le code">
         </label>
       </div>
+      <p class="lookup-note" id="product-lookup-note" aria-live="polite"></p>
       <div class="dialog-actions">
         <button type="button" class="button quiet hidden" id="delete-product">Supprimer</button>
         <div><button type="button" class="button" data-close>Annuler</button><button type="submit" class="button primary">Enregistrer</button></div>
@@ -506,6 +508,7 @@
         $("#product-date").value = product?.expiry || "";
         $("#product-state").value = product?.state || "fermé";
         $("#product-barcode").value = product?.barcode || "";
+        $("#product-lookup-note").textContent = product?.lookupNote || "";
         $("#delete-product").classList.toggle("hidden", !product);
         dialog.showModal();
         $("#product-name").focus();
@@ -569,15 +572,158 @@
       $("#category-filter").addEventListener("change", render);
       $("#stock-filter").addEventListener("change", render);
 
-      function findBarcode() {
+      function inferCategoryAndSubcategory(product) {
+        const text = [
+          product.categories_tags,
+          product.categories,
+          product.pnns_groups_1,
+          product.pnns_groups_2
+        ].flatMap((value) => Array.isArray(value) ? value : [value]).filter(Boolean).join(" ").toLocaleLowerCase("fr");
+
+        let category = "Autre";
+        let subcategory = "";
+
+        if (/eau|boisson|drink|soda|jus|juice|lait|milk|caf|th[eé]|cacao|chicor/.test(text)) {
+          category = "Boissons";
+          if (/caf/.test(text)) subcategory = "Café";
+          else if (/th[eé]|infusion|tisane/.test(text)) subcategory = "Thé";
+          else if (/lait|milk|soya|avoine/.test(text)) subcategory = "Laits & boissons végétales";
+          else if (/eau/.test(text)) subcategory = "Eau";
+          else if (/jus|juice/.test(text)) subcategory = "Jus";
+          else if (/soda|boisson gazeuse/.test(text)) subcategory = "Sodas";
+        } else if (/pâte|riz|céréale|cereal|farineux|légumine|lentill|haricot|pois chiche|polenta|semoule/.test(text)) {
+          category = "Féculents & légumineuses";
+          if (/pâte|pasta|nouille/.test(text)) subcategory = "Pâtes";
+          else if (/riz|rice/.test(text)) subcategory = "Riz";
+          else if (/lentill|légumine|haricot|pois chiche/.test(text)) subcategory = "Légumineuses";
+          else if (/cereal|flocon|avoine/.test(text)) subcategory = "Céréales & semoules";
+        } else if (/conserv|soupe|soup|plat pr[eê]t|prepared|canned|légume|poisson|viande/.test(text)) {
+          category = "Conserves & plats";
+          if (/soupe|soup/.test(text)) subcategory = "Soupes";
+          else if (/poisson/.test(text)) subcategory = "Poisson";
+          else if (/viande/.test(text)) subcategory = "Viande";
+          else if (/légume/.test(text)) subcategory = "Légumes";
+          else subcategory = "Plats prêts";
+        } else if (/huile|oil|vinaigre|graisse/.test(text)) {
+          category = "Huiles & vinaigres";
+          subcategory = /vinaigre/.test(text) ? "Vinaigres" : /graisse/.test(text) ? "Graisses" : "Huiles";
+        } else if (/sauce|condiment|bouillon|olive|pickl|moutarde|ketchup|mayonnaise/.test(text)) {
+          category = "Sauces & condiments";
+          subcategory = /olive|pickl/.test(text) ? "Olives & pickles" : /bouillon/.test(text) ? "Bouillons" : /sauce tomate|tomate/.test(text) ? "Sauces tomate" : "Condiments";
+        } else if (/épice|spice|herbe|herb|poivre|pepper|sel |salt|curry|cumin/.test(text)) {
+          category = "Épices & herbes";
+          subcategory = /sel|salt/.test(text) ? "Sel" : /poivre|pepper/.test(text) ? "Poivre" : /herbe|herb|thym/.test(text) ? "Herbes" : "Épices";
+        } else if (/farine|flour|levure|levure|pâti|baking|ma[iï]zena|chapelure|gelatin/.test(text)) {
+          category = "Farines & pâtisserie";
+          subcategory = /farine|flour/.test(text) ? "Farines" : /levure/.test(text) ? "Levures" : /liant|fécule|ma[iï]zena/.test(text) ? "Fécules & liants" : "Arômes & décors";
+        } else if (/sucre|sugar|miel|honey|sirop|syrup|agave|[eé]dulcorant/.test(text)) {
+          category = "Petit-déjeuner";
+          subcategory = /miel|honey/.test(text) ? "Miel" : /sirop|syrup|agave/.test(text) ? "Sirops sucrants" : "Sucres";
+        } else if (/petit.d[eé]jeuner|breakfast|confiture|jam|tartine|muesli|biscotte|oléagineux|nut butter/.test(text)) {
+          category = "Petit-déjeuner";
+          subcategory = /confiture|jam/.test(text) ? "Confitures" : /oléagineux|nut butter|noisette|arachide/.test(text) ? "Purées d’oléagineux" : /muesli|flocon/.test(text) ? "Muesli & flocons" : /biscotte/.test(text) ? "Biscottes" : "Pâtes à tartiner";
+        } else if (/biscuit|cookie|cracker|chip|apérit|apero|chocolat|bonbon|candy|confiserie/.test(text)) {
+          category = "Biscuits & apéritif";
+          subcategory = /cracker|chip/.test(text) ? "Crackers & chips" : /biscuit|cookie/.test(text) ? "Biscuits sucrés" : /apérit|apero|cacahuète/.test(text) ? "Apéritif" : "Chocolat & confiseries";
+        } else if (/fruit sec|dried fruit|amand|noix|nut|raisin|pépins|graines|seed/.test(text)) {
+          category = "Fruits secs & graines";
+          subcategory = /graines|seed/.test(text) ? "Graines" : /amand|noix|nut/.test(text) ? "Noix & amandes" : "Fruits secs";
+        }
+
+        if (/asie|asian|japon|chine|thai|nouille|noddle|moyen.orient|maghreb|italie|mexic|latin/.test(text)) {
+          category = "Produits du monde";
+          subcategory = /asie|asian|japon|chine|thai|nouille/.test(text) ? "Asie" : /moyen.orient|maghreb/.test(text) ? "Moyen-Orient & Maghreb" : /mexic|latin|amérique/.test(text) ? "Amérique latine" : "Italie";
+        }
+
+        return { category, subcategory };
+      }
+
+      function inferPackageQuantity(quantity) {
+        if (!quantity) return { packageSize: "", unit: "" };
+        const match = String(quantity).replace(",", ".").match(/([0-9]+(?:\.[0-9]+)?)\s*(kg|g|l|ml|cl|pièce|piece|pcs?|unité|unites?)/i);
+        if (!match) return { packageSize: "", unit: "" };
+        let unit = match[2].toLocaleLowerCase("fr");
+        if (unit === "kg") unit = "kg";
+        else if (unit === "g") unit = "g";
+        else if (/^l$/.test(unit)) unit = "L";
+        else if (/^ml$/.test(unit)) unit = "mL";
+        else unit = "pièce";
+        return { packageSize: String(Number(match[1])), unit };
+      }
+
+      async function fetchProductFromBarcode(code) {
+        const sources = [
+          {
+            name: "Open Food Facts",
+            url: `https://world.openfoodfacts.org/api/v2/product/${encodeURIComponent(code)}.json?fields=product_name,product_name_fr,brands,categories,categories_tags,pnns_groups_1,pnns_groups_2,quantity`
+          },
+          {
+            name: "Open Products Facts",
+            url: `https://world.openproductsfacts.org/api/v2/product/${encodeURIComponent(code)}.json?fields=product_name,product_name_fr,brands,categories,categories_tags,quantity`
+          }
+        ];
+
+        for (const source of sources) {
+          try {
+            const controller = new AbortController();
+            const timeout = setTimeout(() => controller.abort(), 8000);
+            const response = await fetch(source.url, { signal: controller.signal, headers: { "Accept": "application/json" } });
+            clearTimeout(timeout);
+            if (!response.ok) continue;
+            const data = await response.json();
+            if (!data?.product) continue;
+            const product = data.product;
+            const name = String(product.product_name_fr || product.product_name || "").trim();
+            if (!name) continue;
+            const inferred = inferCategoryAndSubcategory(product);
+            const packaging = inferPackageQuantity(product.quantity);
+            return {
+              name,
+              category: inferred.category,
+              subcategory: inferred.subcategory,
+              packageSize: packaging.packageSize,
+              unit: packaging.unit,
+              barcode: code,
+              lookupNote: `Informations trouvées sur ${source.name}. Vérifiez-les avant d’enregistrer.`,
+              quantity: 1,
+              minimum: 1,
+              state: "fermé"
+            };
+          } catch {
+            // Try the next public database, then return to manual entry.
+          }
+        }
+        return null;
+      }
+
+      async function findBarcode() {
         const code = $("#barcode-input").value.replace(/\D/g, "");
         if (!code) {
           $("#barcode-note").textContent = "Saisissez les chiffres du code-barres ou prenez une photo.";
           return;
         }
-        barcodeDialog.close();
         const existing = products.find((p) => p.barcode === code);
-        openProduct(existing || { barcode: code });
+        if (existing) {
+          barcodeDialog.close();
+          openProduct(existing);
+          return;
+        }
+
+        const button = $("#find-barcode");
+        button.disabled = true;
+        $("#barcode-note").textContent = "Recherche du produit sur Open Food Facts…";
+        const found = await fetchProductFromBarcode(code);
+        button.disabled = false;
+        barcodeDialog.close();
+
+        if (found) {
+          openProduct(found);
+        } else {
+          openProduct({
+            barcode: code,
+            lookupNote: "Produit non trouvé dans les bases accessibles. Vérifiez votre connexion ou saisissez les informations à la main."
+          });
+        }
       }
 
       function scannedBarcode(value) {
