@@ -83,6 +83,8 @@
     .field { display: block; margin: 12px 0; color: var(--muted); font-size: .85rem; font-weight: 650; }
     .field input, .field select { display: block; margin-top: 5px; color: var(--ink); font-weight: 400; }
     .lookup-note { margin: 8px 0 0; min-height: 1.2em; color: var(--green); font-size: .82rem; }
+    .photo-tools { display: flex; align-items: center; gap: 12px; margin-top: 6px; }
+    .product-photo { width: 76px; height: 76px; object-fit: cover; border: 1px solid var(--line); border-radius: 9px; }
     .field .inline-field { display: flex; gap: 7px; margin-top: 5px; }
     .inline-field input { min-width: 0; margin: 0; }
     .inline-field button { white-space: nowrap; }
@@ -210,6 +212,14 @@
         <label class="field">Code-barres (facultatif)
           <input id="product-barcode" inputmode="numeric" autocomplete="off" placeholder="Chiffres sous le code">
         </label>
+        <div class="field">
+          Photo du produit (enregistrée sur cet appareil)
+          <div class="photo-tools">
+            <button type="button" class="button" id="take-product-photo">Prendre une photo</button>
+            <img id="product-photo-preview" class="product-photo hidden" alt="Aperçu de la photo du produit">
+          </div>
+          <input id="product-photo-file" type="file" accept="image/*" capture="environment" hidden>
+        </div>
       </div>
       <p class="lookup-note" id="product-lookup-note" aria-live="polite"></p>
       <div class="dialog-actions">
@@ -286,6 +296,7 @@
       };
       const storageKey = "mon-garde-manger-stock-v1";
       const shoppingStorageKey = "mon-garde-manger-courses-v1";
+      const catalogDbName = "mon-garde-manger-catalogue-v1";
       const $ = (selector) => document.querySelector(selector);
       const inventory = $("#inventory");
       const dialog = $("#product-dialog");
@@ -293,6 +304,8 @@
       let products = load();
       let shoppingItems = loadShoppingItems();
       let installPrompt = null;
+      let productPhoto = null;
+      let productPhotoUrl = "";
 
       function normalizeProduct(p) {
         if (!p || typeof p.id !== "string" || typeof p.name !== "string" ||
@@ -355,6 +368,122 @@
           $("#storage-note").textContent = "Enregistrement automatique sur cet appareil. « Sauvegarder » télécharge une copie de votre stock.";
         } catch {
           $("#storage-note").textContent = "Impossible d’enregistrer la liste de courses. Vérifiez l’espace disponible.";
+        }
+      }
+
+      function openCatalogDatabase() {
+        return new Promise((resolve, reject) => {
+          if (!("indexedDB" in window)) {
+            reject(new Error("La base locale de produits n’est pas disponible dans ce navigateur."));
+            return;
+          }
+          const request = indexedDB.open(catalogDbName, 1);
+          request.onupgradeneeded = () => {
+            const database = request.result;
+            if (!database.objectStoreNames.contains("products")) {
+              database.createObjectStore("products", { keyPath: "barcode" });
+            }
+          };
+          request.onsuccess = () => resolve(request.result);
+          request.onerror = () => reject(new Error("Impossible d’ouvrir la base locale des produits."));
+        });
+      }
+
+      async function getCatalogProduct(barcode) {
+        const database = await openCatalogDatabase();
+        return new Promise((resolve, reject) => {
+          const transaction = database.transaction("products", "readonly");
+          const request = transaction.objectStore("products").get(barcode);
+          request.onsuccess = () => resolve(request.result || null);
+          request.onerror = () => reject(new Error("Impossible de lire la base locale des produits."));
+          transaction.oncomplete = () => database.close();
+          transaction.onerror = () => {
+            database.close();
+            reject(new Error("Impossible de lire la base locale des produits."));
+          };
+        });
+      }
+
+      async function saveCatalogProduct(product, photo) {
+        const database = await openCatalogDatabase();
+        return new Promise((resolve, reject) => {
+          const transaction = database.transaction("products", "readwrite");
+          transaction.objectStore("products").put({
+            barcode: product.barcode,
+            name: product.name,
+            category: product.category,
+            subcategory: product.subcategory,
+            packageSize: product.packageSize,
+            unit: product.unit,
+            photo: photo || null,
+            updatedAt: new Date().toISOString()
+          });
+          transaction.oncomplete = () => {
+            database.close();
+            resolve();
+          };
+          transaction.onerror = () => {
+            database.close();
+            reject(new Error("Impossible d’enregistrer ce produit dans la base locale."));
+          };
+          transaction.onabort = () => {
+            database.close();
+            reject(new Error("L’enregistrement du produit dans la base locale a été annulé."));
+          };
+        });
+      }
+
+      async function deleteCatalogProduct(barcode) {
+        const database = await openCatalogDatabase();
+        return new Promise((resolve, reject) => {
+          const transaction = database.transaction("products", "readwrite");
+          transaction.objectStore("products").delete(barcode);
+          transaction.oncomplete = () => {
+            database.close();
+            resolve();
+          };
+          transaction.onerror = () => {
+            database.close();
+            reject(new Error("Impossible de mettre à jour l’ancien code-barres dans la base locale."));
+          };
+          transaction.onabort = () => {
+            database.close();
+            reject(new Error("La suppression de l’ancien code-barres a été annulée."));
+          };
+        });
+      }
+
+      function setProductPhoto(photo) {
+        productPhoto = photo || null;
+        if (productPhotoUrl) URL.revokeObjectURL(productPhotoUrl);
+        productPhotoUrl = "";
+        const preview = $("#product-photo-preview");
+        if (productPhoto) {
+          productPhotoUrl = URL.createObjectURL(productPhoto);
+          preview.src = productPhotoUrl;
+          preview.classList.remove("hidden");
+        } else {
+          preview.removeAttribute("src");
+          preview.classList.add("hidden");
+        }
+      }
+
+      async function prepareProductPhoto(file) {
+        if (!("createImageBitmap" in window)) return file;
+        const image = await createImageBitmap(file);
+        try {
+          const scale = Math.min(1, 900 / Math.max(image.width, image.height));
+          const canvas = document.createElement("canvas");
+          canvas.width = Math.max(1, Math.round(image.width * scale));
+          canvas.height = Math.max(1, Math.round(image.height * scale));
+          const context = canvas.getContext("2d");
+          if (!context) throw new Error("Impossible de préparer la photo.");
+          context.drawImage(image, 0, 0, canvas.width, canvas.height);
+          return await new Promise((resolve, reject) => {
+            canvas.toBlob((blob) => blob ? resolve(blob) : reject(new Error("Impossible de préparer la photo.")), "image/jpeg", 0.82);
+          });
+        } finally {
+          image.close();
         }
       }
 
@@ -494,10 +623,11 @@
         renderShoppingDialog();
       }
 
-      function openProduct(product) {
+      async function openProduct(product) {
         $("#product-form").reset();
-        $("#product-id").value = product?.id || "";
-        $("#form-title").textContent = product ? "Modifier le produit" : "Ajouter un produit";
+        const editing = Boolean(product?.id);
+        $("#product-id").value = editing ? product.id : "";
+        $("#form-title").textContent = editing ? "Modifier le produit" : "Ajouter un produit";
         $("#product-name").value = product?.name || "";
         $("#product-category").value = product?.category || categories[0];
         fillSubcategories(product?.subcategory || "");
@@ -509,12 +639,23 @@
         $("#product-state").value = product?.state || "fermé";
         $("#product-barcode").value = product?.barcode || "";
         $("#product-lookup-note").textContent = product?.lookupNote || "";
-        $("#delete-product").classList.toggle("hidden", !product);
+        setProductPhoto(product?.photo instanceof Blob ? product.photo : null);
+        $("#delete-product").classList.toggle("hidden", !editing);
         dialog.showModal();
         $("#product-name").focus();
+        if (product?.barcode && !product?.photo) {
+          try {
+            const catalogProduct = await getCatalogProduct(product.barcode);
+            if (catalogProduct?.photo && $("#product-barcode").value === product.barcode) {
+              setProductPhoto(catalogProduct.photo);
+            }
+          } catch (error) {
+            $("#product-lookup-note").textContent = error.message;
+          }
+        }
       }
 
-      $("#product-form").addEventListener("submit", (event) => {
+      $("#product-form").addEventListener("submit", async (event) => {
         event.preventDefault();
         const id = $("#product-id").value;
         const selectedSubcategory = $("#product-subcategory").value;
@@ -537,10 +678,44 @@
           barcode: $("#product-barcode").value.replace(/\D/g, "")
         };
         if (!product.name) return;
+        const previousProduct = id ? products.find((p) => p.id === id) : null;
+        const previousBarcode = previousProduct?.barcode || "";
+        const photoToSave = productPhoto;
         products = id ? products.map((p) => p.id === id ? product : p) : [...products, product];
         persist();
         dialog.close();
         render();
+        let catalogMessage = "";
+        if (previousBarcode && previousBarcode !== product.barcode) {
+          try {
+            await deleteCatalogProduct(previousBarcode);
+          } catch (error) {
+            catalogMessage = error.message;
+          }
+        }
+        if (product.barcode) {
+          try {
+            await saveCatalogProduct(product, photoToSave);
+            $("#storage-note").textContent = "Produit enregistré dans le stock et mémorisé par code-barres sur cet appareil.";
+          } catch (error) {
+            $("#storage-note").textContent = `Stock enregistré, mais base de reconnaissance indisponible : ${catalogMessage || error.message}`;
+          }
+        } else if (catalogMessage) {
+          $("#storage-note").textContent = `Stock enregistré, mais base de reconnaissance indisponible : ${catalogMessage}`;
+        }
+      });
+
+      $("#take-product-photo").addEventListener("click", () => $("#product-photo-file").click());
+      $("#product-photo-file").addEventListener("change", async (event) => {
+        const file = event.target.files?.[0];
+        event.target.value = "";
+        if (!file) return;
+        try {
+          setProductPhoto(await prepareProductPhoto(file));
+          $("#product-lookup-note").textContent = "Photo prête. Elle sera mémorisée avec le code-barres à l’enregistrement.";
+        } catch (error) {
+          $("#product-lookup-note").textContent = `Photo non chargée : ${error.message}`;
+        }
       });
 
       $("#delete-product").addEventListener("click", () => {
@@ -664,11 +839,11 @@
         ];
 
         for (const source of sources) {
+          let timeout;
           try {
             const controller = new AbortController();
-            const timeout = setTimeout(() => controller.abort(), 8000);
+            timeout = setTimeout(() => controller.abort(), 8000);
             const response = await fetch(source.url, { signal: controller.signal, headers: { "Accept": "application/json" } });
-            clearTimeout(timeout);
             if (!response.ok) continue;
             const data = await response.json();
             if (!data?.product) continue;
@@ -691,6 +866,8 @@
             };
           } catch {
             // Try the next public database, then return to manual entry.
+          } finally {
+            clearTimeout(timeout);
           }
         }
         return null;
@@ -711,7 +888,28 @@
 
         const button = $("#find-barcode");
         button.disabled = true;
-        $("#barcode-note").textContent = "Recherche du produit sur Open Food Facts…";
+        $("#barcode-note").textContent = "Recherche dans les produits déjà mémorisés…";
+        let localCatalogError = "";
+        try {
+          const catalogProduct = await getCatalogProduct(code);
+          if (catalogProduct) {
+            barcodeDialog.close();
+            openProduct({
+              ...catalogProduct,
+              barcode: code,
+              quantity: 1,
+              minimum: 1,
+              state: "fermé",
+              lookupNote: "Produit reconnu dans votre catalogue local."
+            });
+            button.disabled = false;
+            return;
+          }
+        } catch (error) {
+          localCatalogError = error.message;
+        }
+
+        $("#barcode-note").textContent = "Recherche sur Open Food Facts puis Open Products Facts…";
         const found = await fetchProductFromBarcode(code);
         button.disabled = false;
         barcodeDialog.close();
@@ -721,7 +919,7 @@
         } else {
           openProduct({
             barcode: code,
-            lookupNote: "Produit non trouvé dans les bases accessibles. Vérifiez votre connexion ou saisissez les informations à la main."
+            lookupNote: `Produit non trouvé. ${localCatalogError ? `${localCatalogError} ` : ""}Vérifiez votre connexion ou saisissez les informations à la main.`
           });
         }
       }
