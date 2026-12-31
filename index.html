@@ -1,0 +1,797 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f5f4ed">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Garde-manger">
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="icon" href="./icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="./icon-192.png">
+  <title>Mon garde-manger</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --paper: #f5f4ed;
+      --card: #fffefa;
+      --ink: #20352c;
+      --muted: #6b796e;
+      --line: #dce1d7;
+      --green: #355f48;
+      --green-soft: #e7efe6;
+      --orange: #a45b25;
+      --orange-soft: #fff0df;
+      --red: #a4473d;
+      --shadow: 0 10px 28px #263b2b0b;
+      font: 16px/1.5 system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: var(--paper); color: var(--ink); }
+    button, input, select { font: inherit; }
+    button { cursor: pointer; }
+    button:focus-visible, input:focus-visible, select:focus-visible {
+      outline: 3px solid #c68149;
+      outline-offset: 2px;
+    }
+    .wrap { max-width: 1050px; margin: auto; padding: 38px 22px 60px; }
+    header { display: flex; justify-content: space-between; align-items: flex-start; gap: 20px; margin-bottom: 25px; }
+    .eyebrow { color: var(--green); font-size: .75rem; font-weight: 800; letter-spacing: .14em; text-transform: uppercase; }
+    h1 { margin: 5px 0 4px; font-family: Georgia, serif; font-size: clamp(2rem, 5vw, 3.15rem); letter-spacing: -.04em; line-height: 1.1; }
+    .subtitle { color: var(--muted); margin: 0; }
+    .actions { display: flex; flex-wrap: wrap; gap: 9px; justify-content: flex-end; }
+    .actions .button { padding-inline: 11px; }
+    .button { border: 1px solid var(--line); border-radius: 9px; background: var(--card); color: var(--ink); padding: 10px 14px; font-weight: 650; }
+    .button:hover { border-color: #9dac9d; }
+    .button.primary { border-color: var(--green); background: var(--green); color: white; }
+    .button.quiet { color: var(--muted); }
+    .overview { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin: 24px 0 26px; }
+    .stat { border: 1px solid var(--line); border-radius: 12px; background: var(--card); padding: 15px 18px; box-shadow: var(--shadow); }
+    .stat strong { display: block; font-family: Georgia, serif; font-size: 1.8rem; line-height: 1.2; }
+    .stat span { color: var(--muted); font-size: .88rem; }
+    .toolbar { display: flex; align-items: center; gap: 10px; margin: 24px 0 16px; }
+    .search { flex: 1; min-width: 160px; }
+    input, select { width: 100%; padding: 11px 12px; border: 1px solid var(--line); border-radius: 9px; background: var(--card); color: var(--ink); }
+    .toolbar select { width: auto; min-width: 170px; }
+    .shelf { margin: 22px 0 0; }
+    .shelf-heading { display: flex; align-items: baseline; justify-content: space-between; border-bottom: 1px solid var(--line); padding-bottom: 8px; margin-bottom: 10px; }
+    h2 { margin: 0; font: 700 1.25rem Georgia, serif; }
+    .count { color: var(--muted); font-size: .85rem; }
+    .items { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+    .item { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "info info" "quantity edit"; align-items: center; gap: 0 13px; min-width: 0; padding: 14px; border: 1px solid var(--line); border-radius: 11px; background: var(--card); box-shadow: var(--shadow); }
+    .item-info { grid-area: info; display: grid; gap: 4px; min-width: 0; }
+    .item-name { min-width: 0; font-weight: 700; overflow-wrap: anywhere; }
+    .product-label { display: block; font-size: 1.08rem; line-height: 1.3; }
+    .item-state { display: flex; flex-wrap: wrap; gap: 6px; }
+    .product-label.finished { color: var(--red); text-decoration: line-through; }
+    .item-meta { display: block; color: var(--muted); font-size: .84rem; }
+    .delete-reminder { color: var(--red); font-weight: 700; }
+    .badge { display: inline-block; border-radius: 99px; padding: 2px 8px; background: var(--green-soft); color: var(--green); font-size: .71rem; font-weight: 750; white-space: nowrap; }
+    .badge.low { background: var(--orange-soft); color: var(--orange); }
+    .badge.out { background: #fae9e6; color: var(--red); }
+    .badge.finished { background: #fae9e6; color: var(--red); }
+    .quantity { grid-area: quantity; display: flex; align-items: center; gap: 5px; margin-top: 10px; }
+    .qty { min-width: 25px; text-align: center; font-weight: 750; }
+    .icon-button { display: grid; width: 32px; height: 32px; place-items: center; border: 1px solid var(--line); border-radius: 8px; background: transparent; color: var(--ink); font-size: 1.15rem; }
+    .icon-button:hover { background: var(--green-soft); border-color: #b7c8b7; }
+    .edit-button { grid-area: edit; justify-self: end; border: 0; background: none; color: var(--muted); padding: 6px; margin-top: 10px; font-size: .82rem; }
+    .empty { border: 1px dashed #c5cec2; border-radius: 12px; color: var(--muted); padding: 26px; text-align: center; }
+    .empty strong { display: block; color: var(--ink); margin-bottom: 4px; }
+    dialog { width: min(460px, calc(100% - 28px)); border: 1px solid var(--line); border-radius: 15px; padding: 22px; background: var(--card); color: var(--ink); box-shadow: 0 20px 70px #15251c3b; }
+    dialog::backdrop { background: #14251d77; }
+    dialog h2 { margin-bottom: 15px; }
+    .field { display: block; margin: 12px 0; color: var(--muted); font-size: .85rem; font-weight: 650; }
+    .field input, .field select { display: block; margin-top: 5px; color: var(--ink); font-weight: 400; }
+    .field .inline-field { display: flex; gap: 7px; margin-top: 5px; }
+    .inline-field input { min-width: 0; margin: 0; }
+    .inline-field button { white-space: nowrap; }
+    .form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0 12px; }
+    .dialog-actions { display: flex; justify-content: space-between; align-items: center; gap: 9px; margin-top: 20px; }
+    .dialog-actions > div { display: flex; gap: 8px; }
+    .notice { margin: 12px 0 0; min-height: 1.2em; color: var(--muted); font-size: .85rem; }
+    .shop-list { list-style: none; padding: 0; margin: 14px 0; }
+    .shop-list li { display: flex; justify-content: space-between; gap: 12px; border-bottom: 1px solid var(--line); padding: 10px 0; }
+    .shop-list small { color: var(--muted); }
+    .shopping-section { margin: 18px 0; }
+    .shopping-section h3 { margin: 0 0 7px; color: var(--ink); font-size: .95rem; }
+    .shopping-suggestion { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 7px 0; border-bottom: 1px solid var(--line); }
+    .shopping-suggestion small { display: block; color: var(--muted); }
+    .shop-check { display: flex; align-items: center; gap: 9px; flex: 1; }
+    .shop-check input { width: auto; margin: 0; }
+    .shop-check .done { color: var(--muted); text-decoration: line-through; }
+    .shopping-add { display: flex; gap: 8px; margin: 14px 0; }
+    .shopping-add input { flex: 1; min-width: 0; }
+    .shopping-add button { white-space: nowrap; }
+    .hidden { display: none !important; }
+    @media (max-width: 700px) {
+      .wrap { padding: 25px 16px 45px; }
+      header { display: block; }
+      .actions { justify-content: flex-start; margin-top: 17px; }
+      .overview { gap: 8px; }
+      .stat { padding: 12px; }
+      .stat strong { font-size: 1.55rem; }
+      .toolbar { flex-wrap: wrap; }
+      .search { flex-basis: 100%; }
+      .items { grid-template-columns: 1fr; }
+    }
+    @media (max-width: 420px) {
+      .overview { grid-template-columns: 1fr 1fr; }
+      .stat:last-child { grid-column: span 2; }
+      .toolbar select { flex: 1; min-width: 0; }
+      .button { padding: 9px 11px; }
+    }
+  </style>
+</head>
+<body>
+  <main class="wrap">
+    <header>
+      <div>
+        <div class="eyebrow">À la maison</div>
+        <h1>Mon garde-manger</h1>
+        <p class="subtitle">Un coup d’œil à ce qu’il y a dans les placards.</p>
+      </div>
+      <div class="actions">
+        <button class="button" id="shopping-open">Liste de courses <span id="shopping-count"></span></button>
+        <button class="button" id="scan-open">Scanner un code-barres</button>
+        <button class="button" id="install-open">Installer</button>
+        <button class="button" id="backup-open">Sauvegarder</button>
+        <button class="button" id="restore-open">Restaurer</button>
+        <button class="button primary" id="add-open">＋ Ajouter un produit</button>
+      </div>
+    </header>
+
+    <section class="overview" aria-label="Résumé du stock">
+      <div class="stat"><strong id="total-count">0</strong><span>produits différents</span></div>
+      <div class="stat"><strong id="in-stock-count">0</strong><span>en stock</span></div>
+      <div class="stat"><strong id="low-count">0</strong><span>à racheter</span></div>
+    </section>
+
+    <div class="toolbar">
+      <input class="search" id="search" type="search" placeholder="Rechercher un produit…" aria-label="Rechercher un produit">
+      <select id="category-filter" aria-label="Filtrer par catégorie"><option value="">Toutes les catégories</option></select>
+      <select id="stock-filter" aria-label="Filtrer par état">
+        <option value="">Tous les produits</option>
+        <option value="have">En stock</option>
+        <option value="low">À racheter</option>
+        <option value="out">Épuisés</option>
+      </select>
+    </div>
+    <div id="inventory" aria-live="polite"></div>
+    <p class="notice" id="storage-note">Enregistrement automatique sur cet appareil. « Sauvegarder » télécharge une copie de votre stock.</p>
+  </main>
+
+  <dialog id="product-dialog">
+    <form id="product-form">
+      <h2 id="form-title">Ajouter un produit</h2>
+      <input id="product-id" type="hidden">
+      <label class="field">Nom du produit
+        <input id="product-name" required maxlength="100" placeholder="Ex. Lentilles vertes">
+      </label>
+      <div class="form-grid">
+        <label class="field">Catégorie
+          <select id="product-category"></select>
+        </label>
+        <label class="field">Sous-catégorie
+          <select id="product-subcategory"></select>
+        </label>
+        <label class="field hidden" id="new-subcategory-field">Nouvelle sous-catégorie
+          <input id="new-subcategory" maxlength="60" placeholder="Ex. Lentilles corail">
+        </label>
+        <label class="field">Quantité
+          <input id="product-quantity" type="number" min="0" step="1" value="1" required>
+        </label>
+        <label class="field">Alerte de réapprovisionnement sous
+          <input id="product-minimum" type="number" min="0" step="1" value="1" required>
+        </label>
+        <label class="field">Date de péremption
+          <input id="product-date" type="date">
+        </label>
+        <label class="field">État du produit
+          <select id="product-state">
+            <option value="fermé">Fermé</option>
+            <option value="ouvert">Ouvert</option>
+            <option value="terminé">Terminé</option>
+          </select>
+        </label>
+        <label class="field">Code-barres (facultatif)
+          <input id="product-barcode" inputmode="numeric" autocomplete="off" placeholder="Chiffres sous le code">
+        </label>
+      </div>
+      <div class="dialog-actions">
+        <button type="button" class="button quiet hidden" id="delete-product">Supprimer</button>
+        <div><button type="button" class="button" data-close>Annuler</button><button type="submit" class="button primary">Enregistrer</button></div>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="barcode-dialog">
+    <h2>Scanner un code-barres</h2>
+    <p class="subtitle">Prenez une photo nette du code, ou saisissez les chiffres imprimés dessous.</p>
+    <button type="button" class="button primary" id="take-barcode-photo">Prendre une photo</button>
+    <label class="field">Code-barres
+      <input id="barcode-input" inputmode="numeric" autocomplete="off" placeholder="Ex. 3017620422003">
+    </label>
+    <p class="notice" id="barcode-note" aria-live="polite"></p>
+    <div class="dialog-actions">
+      <span></span>
+      <div><button type="button" class="button" data-close>Annuler</button><button type="button" class="button primary" id="find-barcode">Rechercher / ajouter</button></div>
+    </div>
+  </dialog>
+
+  <dialog id="shopping-dialog">
+    <h2>Liste de courses</h2>
+    <p class="subtitle">Ajoutez les produits à racheter et cochez-les une fois achetés.</p>
+    <section class="shopping-section">
+      <h3>À racheter selon votre stock</h3>
+      <div id="restock-suggestions"></div>
+    </section>
+    <section class="shopping-section">
+      <h3>Ma liste</h3>
+      <ul class="shop-list" id="shopping-items"></ul>
+      <form class="shopping-add" id="shopping-add-form">
+        <input id="shopping-new-item" maxlength="100" required placeholder="Ajouter un article…" aria-label="Nouvel article à acheter">
+        <button type="submit" class="button primary">Ajouter</button>
+      </form>
+    </section>
+    <div class="dialog-actions"><span></span><div><button class="button" id="copy-list">Copier la liste</button><button class="button primary" data-close>Terminé</button></div></div>
+    <p class="notice" id="copy-note" aria-live="polite"></p>
+  </dialog>
+
+  <dialog id="install-dialog">
+    <h2>Ajouter à l’écran d’accueil</h2>
+    <p><strong>Android :</strong> ouvrez le menu ⋮ du navigateur, puis choisissez « Installer l’application » ou « Ajouter à l’écran d’accueil ».</p>
+    <p><strong>iPhone :</strong> ouvrez cette page dans Safari, touchez « Partager », puis « Sur l’écran d’accueil ».</p>
+    <p class="notice">Le stock reste enregistré sur ce téléphone et dans ce navigateur.</p>
+    <div class="dialog-actions"><span></span><div><button type="button" class="button primary" data-close>Compris</button></div></div>
+  </dialog>
+
+  <input id="barcode-photo" type="file" accept="image/*" capture="environment" hidden>
+  <input id="backup-file" type="file" accept=".json,application/json" hidden>
+  <script src="https://cdn.jsdelivr.net/npm/@zxing/library@0.21.3/umd/index.min.js"></script>
+  <script>
+    (() => {
+      const categories = [
+        "Féculents & légumineuses", "Conserves & plats", "Sauces & condiments",
+        "Épices & herbes", "Huiles & vinaigres", "Farines & pâtisserie",
+        "Petit-déjeuner", "Biscuits & apéritif", "Fruits secs & graines",
+        "Boissons", "Produits du monde", "Autre"
+      ];
+      const defaultSubcategories = {
+        "Féculents & légumineuses": ["Pâtes", "Riz", "Légumineuses", "Céréales & semoules", "Purée"],
+        "Conserves & plats": ["Légumes", "Poisson", "Viande", "Soupes", "Plats prêts"],
+        "Sauces & condiments": ["Sauces tomate", "Condiments", "Bouillons", "Olives & pickles"],
+        "Épices & herbes": ["Sel", "Poivre", "Épices", "Herbes", "Mélanges"],
+        "Huiles & vinaigres": ["Huiles", "Vinaigres", "Graisses"],
+        "Farines & pâtisserie": ["Farines", "Fécules & liants", "Levures", "Arômes & décors", "Chocolat à pâtisser"],
+        "Petit-déjeuner": ["Confitures", "Pâtes à tartiner", "Purées d’oléagineux", "Muesli & flocons", "Biscottes"],
+        "Biscuits & apéritif": ["Biscuits sucrés", "Crackers & chips", "Apéritif", "Chocolat & confiseries"],
+        "Fruits secs & graines": ["Fruits secs", "Noix & amandes", "Graines"],
+        "Boissons": ["Eau", "Jus", "Sirops", "Laits & boissons végétales", "Sodas", "Alcools"],
+        "Produits du monde": ["Asie", "Moyen-Orient & Maghreb", "Amérique latine", "Italie"]
+      };
+      const storageKey = "mon-garde-manger-stock-v1";
+      const shoppingStorageKey = "mon-garde-manger-courses-v1";
+      const $ = (selector) => document.querySelector(selector);
+      const inventory = $("#inventory");
+      const dialog = $("#product-dialog");
+      const barcodeDialog = $("#barcode-dialog");
+      let products = load();
+      let shoppingItems = loadShoppingItems();
+      let installPrompt = null;
+
+      function normalizeProduct(p) {
+        if (!p || typeof p.id !== "string" || typeof p.name !== "string" ||
+          !p.name.trim() || !Number.isFinite(Number(p.quantity)) || !categories.includes(p.category)) return null;
+        return {
+          ...p,
+          name: p.name.trim(),
+          quantity: Math.max(0, Math.floor(Number(p.quantity))),
+          minimum: Math.max(0, Math.floor(Number(p.minimum) || 0)),
+          state: ["fermé", "ouvert", "terminé"].includes(p.state) ? p.state : "fermé",
+          subcategory: typeof p.subcategory === "string" ? p.subcategory : "",
+          barcode: typeof p.barcode === "string" ? p.barcode.replace(/\D/g, "") : ""
+        };
+      }
+
+      function load() {
+        try {
+          const parsed = JSON.parse(localStorage.getItem(storageKey) || "[]");
+          return Array.isArray(parsed) ? parsed.map(normalizeProduct).filter(Boolean) : [];
+        } catch {
+          $("#storage-note").textContent = "Impossible de lire le stock enregistré dans ce navigateur.";
+          return [];
+        }
+      }
+
+      function normalizeShoppingItem(item) {
+        if (!item || typeof item.id !== "string" || typeof item.name !== "string" || !item.name.trim()) return null;
+        return {
+          id: item.id,
+          name: item.name.trim(),
+          done: Boolean(item.done),
+          productId: typeof item.productId === "string" ? item.productId : ""
+        };
+      }
+
+      function loadShoppingItems() {
+        try {
+          const parsed = JSON.parse(localStorage.getItem(shoppingStorageKey) || "[]");
+          return Array.isArray(parsed) ? parsed.map(normalizeShoppingItem).filter(Boolean) : [];
+        } catch {
+          $("#storage-note").textContent = "Impossible de lire la liste de courses enregistrée.";
+          return [];
+        }
+      }
+
+      function persist() {
+        try {
+          localStorage.setItem(storageKey, JSON.stringify(products));
+          $("#storage-note").textContent = "Enregistrement automatique sur cet appareil. « Sauvegarder » télécharge une copie de votre stock.";
+        } catch {
+          $("#storage-note").textContent = "Enregistrement impossible. Vérifiez l’espace disponible dans votre navigateur.";
+        }
+      }
+
+      function persistShoppingItems() {
+        try {
+          localStorage.setItem(shoppingStorageKey, JSON.stringify(shoppingItems));
+          $("#storage-note").textContent = "Enregistrement automatique sur cet appareil. « Sauvegarder » télécharge une copie de votre stock.";
+        } catch {
+          $("#storage-note").textContent = "Impossible d’enregistrer la liste de courses. Vérifiez l’espace disponible.";
+        }
+      }
+
+      function needsRestock(product) {
+        return product.quantity < product.minimum;
+      }
+
+      function updateCategories() {
+        const selected = $("#category-filter").value;
+        $("#category-filter").innerHTML = '<option value="">Toutes les catégories</option>' +
+          categories.map((category) => `<option value="${escapeHtml(category)}">${escapeHtml(category)}</option>`).join("");
+        $("#category-filter").value = selected;
+        $("#product-category").innerHTML = categories.map((category) =>
+          `<option value="${escapeHtml(category)}">${escapeHtml(category)}</option>`).join("");
+      }
+
+      function fillSubcategories(selected = "") {
+        const category = $("#product-category").value;
+        const available = [...new Set([
+          ...(defaultSubcategories[category] || []),
+          ...products.filter((p) => p.category === category).map((p) => p.subcategory)
+        ].filter(Boolean))];
+        if (selected && !available.includes(selected)) available.push(selected);
+        $("#product-subcategory").innerHTML = '<option value="">Aucune</option>' +
+          available.map((subcategory) => `<option value="${escapeHtml(subcategory)}">${escapeHtml(subcategory)}</option>`).join("") +
+          '<option value="__new__">Créer une sous-catégorie…</option>';
+        $("#product-subcategory").value = selected || "";
+        $("#new-subcategory").value = "";
+        $("#new-subcategory-field").classList.add("hidden");
+        $("#new-subcategory").required = false;
+      }
+
+      function updateNewSubcategoryField() {
+        const creating = $("#product-subcategory").value === "__new__";
+        $("#new-subcategory-field").classList.toggle("hidden", !creating);
+        $("#new-subcategory").required = creating;
+        if (creating) $("#new-subcategory").focus();
+      }
+
+      function escapeHtml(value) {
+        return String(value).replace(/[&<>"']/g, (char) => ({
+          "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+        })[char]);
+      }
+
+      function status(product) {
+        if (product.quantity === 0) return ["Épuisé", "out"];
+        if (needsRestock(product)) return ["À racheter", "low"];
+        return ["En stock", ""];
+      }
+
+      function render() {
+        const query = $("#search").value.trim().toLocaleLowerCase("fr");
+        const category = $("#category-filter").value;
+        const filter = $("#stock-filter").value;
+        const shown = products.filter((p) => {
+          const matchesQuery = `${p.name} ${p.category} ${p.subcategory}`.toLocaleLowerCase("fr").includes(query);
+          const matchesCategory = !category || p.category === category;
+          const matchesStatus = !filter || (filter === "have" ? p.quantity > 0 && !needsRestock(p) :
+            filter === "low" ? needsRestock(p) && p.quantity > 0 : p.quantity === 0);
+          return matchesQuery && matchesCategory && matchesStatus;
+        }).sort((a, b) => a.name.localeCompare(b.name, "fr"));
+
+        const grouped = categories.map((name) => [name, shown.filter((p) => p.category === name)]).filter(([, list]) => list.length);
+        inventory.innerHTML = grouped.length ? grouped.map(([name, list]) => `
+          <section class="shelf">
+            <div class="shelf-heading"><h2>${escapeHtml(name)}</h2><span class="count">${list.length} produit${list.length > 1 ? "s" : ""}</span></div>
+            <div class="items">${list.map((p) => {
+              const [label, badge] = status(p);
+              const finished = p.state === "terminé";
+              const stateLabel = p.state.charAt(0).toUpperCase() + p.state.slice(1);
+              const expiry = p.expiry ? ` · expire le ${new Date(`${p.expiry}T12:00:00`).toLocaleDateString("fr-FR")}` : "";
+              const details = [p.subcategory, expiry].filter(Boolean).join(" · ");
+              return `<article class="item">
+                <div class="item-info">
+                  <div class="item-name"><span class="product-label ${finished ? "finished" : ""}">${escapeHtml(p.name)}</span></div>
+                  <div class="item-state"><span class="badge ${badge}">${label}</span><span class="badge ${finished ? "finished" : ""}">${escapeHtml(stateLabel)}</span></div>
+                  <small class="item-meta">${escapeHtml(details || p.category)}</small>
+                  ${finished ? '<small class="item-meta delete-reminder">Pensez à le supprimer de la liste.</small>' : ""}
+                </div>
+                <div class="quantity">
+                  <button class="icon-button" data-change="-1" data-id="${escapeHtml(p.id)}" aria-label="Retirer une unité de ${escapeHtml(p.name)}">−</button>
+                  <span class="qty">${p.quantity}</span>
+                  <button class="icon-button" data-change="1" data-id="${escapeHtml(p.id)}" aria-label="Ajouter une unité de ${escapeHtml(p.name)}">+</button>
+                </div>
+                <button class="edit-button" data-edit="${escapeHtml(p.id)}" aria-label="Modifier ${escapeHtml(p.name)}">Modifier</button>
+              </article>`;
+            }).join("")}</div>
+          </section>`).join("") :
+          `<div class="empty"><strong>${products.length ? "Aucun produit trouvé" : "Votre garde-manger est vide pour le moment"}</strong>${products.length ? "Essayez une autre recherche ou un autre filtre." : "Ajoutez vos premiers produits pour commencer à suivre votre stock."}</div>`;
+
+        $("#total-count").textContent = products.length;
+        $("#in-stock-count").textContent = products.filter((p) => p.quantity > 0).length;
+        $("#low-count").textContent = products.filter(needsRestock).length;
+        const suggestionsNotAdded = products.filter(needsRestock).filter((p) =>
+          !shoppingItems.some((item) => !item.done && (
+            item.productId === p.id || item.name.toLocaleLowerCase("fr") === p.name.toLocaleLowerCase("fr")
+          ))).length;
+        const shoppingCount = shoppingItems.filter((item) => !item.done).length + suggestionsNotAdded;
+        $("#shopping-count").textContent = shoppingCount ? `(${shoppingCount})` : "";
+      }
+
+      function renderShoppingDialog() {
+        const suggestions = products.filter(needsRestock).sort((a, b) => a.name.localeCompare(b.name, "fr"));
+        $("#restock-suggestions").innerHTML = suggestions.length ? suggestions.map((p) => {
+          const alreadyAdded = shoppingItems.some((item) => !item.done && (
+            item.productId === p.id || item.name.toLocaleLowerCase("fr") === p.name.toLocaleLowerCase("fr")
+          ));
+          return `<div class="shopping-suggestion">
+            <span>${escapeHtml(p.name)}<small>Il en reste ${p.quantity}</small></span>
+            <button type="button" class="button" data-add-product="${escapeHtml(p.id)}" ${alreadyAdded ? "disabled" : ""}>${alreadyAdded ? "Ajouté" : "Ajouter"}</button>
+          </div>`;
+        }).join("") : '<p class="notice">Aucun produit sous son seuil de stock.</p>';
+
+        $("#shopping-items").innerHTML = shoppingItems.length ? shoppingItems.map((item) => `
+          <li>
+            <label class="shop-check">
+              <input type="checkbox" data-toggle-shopping="${escapeHtml(item.id)}" ${item.done ? "checked" : ""}>
+              <span class="${item.done ? "done" : ""}">${escapeHtml(item.name)}</span>
+            </label>
+            <button type="button" class="edit-button" data-remove-shopping="${escapeHtml(item.id)}" aria-label="Retirer ${escapeHtml(item.name)} de la liste">Retirer</button>
+          </li>`).join("") : "<li>Votre liste est vide.</li>";
+      }
+
+      function addShoppingItem(name, productId = "") {
+        const cleanName = name.trim();
+        if (!cleanName) return;
+        const normalizedName = cleanName.toLocaleLowerCase("fr");
+        const exists = shoppingItems.some((item) => !item.done &&
+          (item.name.toLocaleLowerCase("fr") === normalizedName || productId && item.productId === productId));
+        if (exists) return;
+        const id = crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}-${Math.random()}`;
+        shoppingItems = [...shoppingItems, { id, name: cleanName, done: false, productId }];
+        persistShoppingItems();
+        render();
+        renderShoppingDialog();
+      }
+
+      function openProduct(product) {
+        $("#product-form").reset();
+        $("#product-id").value = product?.id || "";
+        $("#form-title").textContent = product ? "Modifier le produit" : "Ajouter un produit";
+        $("#product-name").value = product?.name || "";
+        $("#product-category").value = product?.category || categories[0];
+        fillSubcategories(product?.subcategory || "");
+        $("#product-quantity").value = product?.quantity ?? 1;
+        $("#product-minimum").value = product?.minimum ?? 1;
+        $("#product-date").value = product?.expiry || "";
+        $("#product-state").value = product?.state || "fermé";
+        $("#product-barcode").value = product?.barcode || "";
+        $("#delete-product").classList.toggle("hidden", !product);
+        dialog.showModal();
+        $("#product-name").focus();
+      }
+
+      $("#product-form").addEventListener("submit", (event) => {
+        event.preventDefault();
+        const id = $("#product-id").value;
+        const selectedSubcategory = $("#product-subcategory").value;
+        const subcategory = selectedSubcategory === "__new__" ? $("#new-subcategory").value.trim() : selectedSubcategory;
+        if (selectedSubcategory === "__new__" && !subcategory) {
+          $("#new-subcategory").focus();
+          return;
+        }
+        const product = {
+          id: id || (crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}-${Math.random()}`),
+          name: $("#product-name").value.trim(),
+          category: $("#product-category").value,
+          subcategory,
+          quantity: Math.max(0, Number($("#product-quantity").value) || 0),
+          minimum: Math.max(0, Number($("#product-minimum").value) || 0),
+          expiry: $("#product-date").value,
+          state: $("#product-state").value,
+          barcode: $("#product-barcode").value.replace(/\D/g, "")
+        };
+        if (!product.name) return;
+        products = id ? products.map((p) => p.id === id ? product : p) : [...products, product];
+        persist();
+        dialog.close();
+        render();
+      });
+
+      $("#delete-product").addEventListener("click", () => {
+        const id = $("#product-id").value;
+        products = products.filter((p) => p.id !== id);
+        persist();
+        dialog.close();
+        render();
+      });
+
+      inventory.addEventListener("click", (event) => {
+        const edit = event.target.closest("[data-edit]");
+        const change = event.target.closest("[data-change]");
+        if (edit) {
+          openProduct(products.find((p) => p.id === edit.dataset.edit));
+        } else if (change) {
+          products = products.map((p) => p.id === change.dataset.id ? {
+            ...p, quantity: Math.max(0, p.quantity + Number(change.dataset.change))
+          } : p);
+          persist();
+          render();
+        }
+      });
+
+      $("#add-open").addEventListener("click", () => openProduct());
+      $("#product-category").addEventListener("change", () => fillSubcategories());
+      $("#product-subcategory").addEventListener("change", updateNewSubcategoryField);
+      $("#search").addEventListener("input", render);
+      $("#category-filter").addEventListener("change", render);
+      $("#stock-filter").addEventListener("change", render);
+
+      function findBarcode() {
+        const code = $("#barcode-input").value.replace(/\D/g, "");
+        if (!code) {
+          $("#barcode-note").textContent = "Saisissez les chiffres du code-barres ou prenez une photo.";
+          return;
+        }
+        barcodeDialog.close();
+        const existing = products.find((p) => p.barcode === code);
+        openProduct(existing || { barcode: code });
+      }
+
+      function scannedBarcode(value) {
+        const code = String(value || "").replace(/\D/g, "");
+        if (!code) {
+          $("#barcode-note").textContent = "Aucun code lisible. Réessayez ou saisissez les chiffres.";
+          return;
+        }
+        $("#barcode-input").value = code;
+        findBarcode();
+      }
+
+      $("#scan-open").addEventListener("click", () => {
+        $("#barcode-input").value = "";
+        $("#barcode-note").textContent = "";
+        barcodeDialog.showModal();
+      });
+      $("#take-barcode-photo").addEventListener("click", () => $("#barcode-photo").click());
+      $("#find-barcode").addEventListener("click", findBarcode);
+      $("#barcode-input").addEventListener("keydown", (event) => {
+        if (event.key === "Enter") {
+          event.preventDefault();
+          findBarcode();
+        }
+      });
+      $("#barcode-photo").addEventListener("change", async (event) => {
+        const file = event.target.files?.[0];
+        event.target.value = "";
+        if (!file) return;
+        const url = URL.createObjectURL(file);
+        $("#barcode-note").textContent = "Lecture du code en cours…";
+        try {
+          const image = new Image();
+          image.src = url;
+          await image.decode();
+          let code;
+          if ("BarcodeDetector" in window) {
+            try {
+              const detections = await new BarcodeDetector().detect(image);
+              code = detections[0]?.rawValue;
+            } catch {
+              code = "";
+            }
+          }
+          if (!code && window.ZXing?.BrowserMultiFormatReader) {
+            const scale = Math.min(1, 1400 / Math.max(image.width, image.height));
+            const canvas = document.createElement("canvas");
+            canvas.width = Math.round(image.width * scale);
+            canvas.height = Math.round(image.height * scale);
+            const context = canvas.getContext("2d");
+            if (!context) throw new Error("Canvas non disponible");
+            context.drawImage(image, 0, 0, canvas.width, canvas.height);
+            code = (await new ZXing.BrowserMultiFormatReader()
+              .decodeFromImageUrl(canvas.toDataURL("image/jpeg"))).getText();
+          }
+          if (!code) throw new Error("Code non détecté");
+          scannedBarcode(code);
+        } catch {
+          $("#barcode-note").textContent = "Code illisible. Reprenez la photo de près avec une bonne lumière, ou saisissez les chiffres.";
+        } finally {
+          URL.revokeObjectURL(url);
+        }
+      });
+
+      function backupStock() {
+        const backup = {
+          app: "mon-garde-manger",
+          version: 1,
+          savedAt: new Date().toISOString(),
+          products,
+          shoppingItems
+        };
+        const filename = `garde-manger-${new Date().toISOString().slice(0, 10)}.json`;
+        try {
+          const url = URL.createObjectURL(new Blob([JSON.stringify(backup, null, 2)], { type: "application/json" }));
+          const link = document.createElement("a");
+          link.href = url;
+          link.download = filename;
+          document.body.append(link);
+          link.click();
+          link.remove();
+          setTimeout(() => URL.revokeObjectURL(url), 1000);
+          $("#storage-note").textContent = `Sauvegarde téléchargée : ${filename}`;
+        } catch {
+          $("#storage-note").textContent = "La sauvegarde n’a pas pu être téléchargée. Vérifiez les paramètres de votre navigateur.";
+        }
+      }
+
+      async function restoreStock(file) {
+        let backup;
+        try {
+          backup = JSON.parse(await file.text());
+        } catch {
+          $("#storage-note").textContent = "Fichier illisible : sélectionnez une sauvegarde JSON du garde-manger.";
+          return;
+        }
+        if (!backup || backup.app !== "mon-garde-manger" || !Array.isArray(backup.products) ||
+          !Array.isArray(backup.shoppingItems)) {
+          $("#storage-note").textContent = "Ce fichier n’est pas une sauvegarde reconnue du garde-manger.";
+          return;
+        }
+        const restoredProducts = backup.products.map(normalizeProduct);
+        const restoredShoppingItems = backup.shoppingItems.map(normalizeShoppingItem);
+        if (restoredProducts.some((product) => !product) || restoredShoppingItems.some((item) => !item)) {
+          $("#storage-note").textContent = "La sauvegarde contient des données invalides; le stock actuel n’a pas été modifié.";
+          return;
+        }
+        if (!window.confirm("Restaurer cette sauvegarde remplacera le stock et la liste de courses actuels. Continuer ?")) return;
+
+        const oldStock = localStorage.getItem(storageKey);
+        const oldShoppingList = localStorage.getItem(shoppingStorageKey);
+        try {
+          localStorage.setItem(storageKey, JSON.stringify(restoredProducts));
+          localStorage.setItem(shoppingStorageKey, JSON.stringify(restoredShoppingItems));
+        } catch {
+          let rollbackFailed = false;
+          try {
+            if (oldStock === null) localStorage.removeItem(storageKey);
+            else localStorage.setItem(storageKey, oldStock);
+            if (oldShoppingList === null) localStorage.removeItem(shoppingStorageKey);
+            else localStorage.setItem(shoppingStorageKey, oldShoppingList);
+          } catch {
+            rollbackFailed = true;
+          }
+          $("#storage-note").textContent = rollbackFailed ?
+            "La restauration a échoué et le retour à l’ancien état n’a pas pu être confirmé; vérifiez immédiatement votre stock." :
+            "Impossible de restaurer la sauvegarde : vérifiez l’espace disponible dans votre navigateur.";
+          return;
+        }
+        products = restoredProducts;
+        shoppingItems = restoredShoppingItems;
+        $("#storage-note").textContent = `Sauvegarde restaurée : ${products.length} produit(s).`;
+        render();
+      }
+
+      $("#backup-open").addEventListener("click", backupStock);
+      $("#restore-open").addEventListener("click", () => $("#backup-file").click());
+      $("#backup-file").addEventListener("change", async (event) => {
+        const file = event.target.files?.[0];
+        event.target.value = "";
+        if (file) await restoreStock(file);
+      });
+
+      $("#shopping-open").addEventListener("click", () => {
+        $("#copy-note").textContent = "";
+        renderShoppingDialog();
+        $("#shopping-dialog").showModal();
+      });
+
+      $("#shopping-add-form").addEventListener("submit", (event) => {
+        event.preventDefault();
+        addShoppingItem($("#shopping-new-item").value);
+        $("#shopping-new-item").value = "";
+        $("#shopping-new-item").focus();
+      });
+
+      $("#restock-suggestions").addEventListener("click", (event) => {
+        const button = event.target.closest("[data-add-product]");
+        if (!button) return;
+        const product = products.find((p) => p.id === button.dataset.addProduct);
+        if (product) addShoppingItem(product.name, product.id);
+      });
+
+      $("#shopping-items").addEventListener("change", (event) => {
+        const checkbox = event.target.closest("[data-toggle-shopping]");
+        if (!checkbox) return;
+        const checkedItem = shoppingItems.find((item) => item.id === checkbox.dataset.toggleShopping);
+        const linkedProduct = checkedItem?.productId && products.find((product) => product.id === checkedItem.productId);
+        if (checkbox.checked && linkedProduct) {
+          products = products.map((product) => product.id === linkedProduct.id ? {
+            ...product,
+            quantity: Math.max(product.quantity + 1, product.minimum),
+            state: product.state === "terminé" ? "fermé" : product.state
+          } : product);
+          persist();
+        }
+        shoppingItems = shoppingItems.map((item) => item.id === checkbox.dataset.toggleShopping ?
+          { ...item, done: checkbox.checked } : item);
+        persistShoppingItems();
+        render();
+        renderShoppingDialog();
+      });
+
+      $("#shopping-items").addEventListener("click", (event) => {
+        const button = event.target.closest("[data-remove-shopping]");
+        if (!button) return;
+        shoppingItems = shoppingItems.filter((item) => item.id !== button.dataset.removeShopping);
+        persistShoppingItems();
+        render();
+        renderShoppingDialog();
+      });
+
+      $("#copy-list").addEventListener("click", async () => {
+        const addedNames = new Set(shoppingItems.filter((item) => !item.done).map((item) => item.name.toLocaleLowerCase("fr")));
+        const list = [
+          ...shoppingItems.filter((item) => !item.done).map((item) => `- ${item.name}`),
+          ...products.filter(needsRestock).filter((p) => !addedNames.has(p.name.toLocaleLowerCase("fr")))
+            .map((p) => `- ${p.name} (reste ${p.quantity})`)
+        ].join("\n") || "La liste de courses est vide.";
+        try {
+          await navigator.clipboard.writeText(list);
+          $("#copy-note").textContent = "Liste copiée.";
+        } catch {
+          $("#copy-note").textContent = "La copie automatique n’est pas disponible dans ce navigateur.";
+        }
+      });
+
+      window.addEventListener("beforeinstallprompt", (event) => {
+        event.preventDefault();
+        installPrompt = event;
+      });
+
+      $("#install-open").addEventListener("click", async () => {
+        if (!installPrompt) {
+          $("#install-dialog").showModal();
+          return;
+        }
+        await installPrompt.prompt();
+        installPrompt = null;
+      });
+
+      if ("serviceWorker" in navigator && location.protocol !== "file:") {
+        navigator.serviceWorker.register("./sw.js").catch(() => {
+          $("#storage-note").textContent = "Mode hors ligne indisponible; la page reste utilisable avec une connexion Internet.";
+        });
+      }
+
+      document.addEventListener("click", (event) => {
+        if (event.target.matches("[data-close]")) event.target.closest("dialog").close();
+      });
+
+      updateCategories();
+      render();
+    })();
+  </script>
+</body>
+</html>
